@@ -350,7 +350,8 @@ class Poller(threading.Thread):
                     data = {"bestSessionDiff": self.fake,
                             "hashRate": random.uniform(1250, 1350),
                             "temp": random.uniform(52, 58),
-                            "power": random.uniform(55, 62)}
+                            "power": random.uniform(55, 62),
+                        "errorPercentage": random.uniform(0.0, 1.4)}
                 else:
                     ip, _ = self.settings.get()
                     with urllib.request.urlopen(f"http://{ip}/api/system/info", timeout=4) as r:
@@ -399,6 +400,7 @@ class Radar:
         self.status = "ACQUIRING..."
         self.ntfy_status = "OFF"
         self.hash = self.temp = self.power = None
+        self.err = None
         self.blips, self.pings = [], []
         self.flash = 0.0
         self.flash_rgb = GREEN
@@ -613,10 +615,11 @@ class Radar:
                 break
             if kind == "err":
                 self.status = "NO CONTACT"
-                self.hash = self.temp = self.power = None     # don't show stale telemetry
+                self.hash = self.temp = self.power = self.err = None     # don't show stale telemetry
                 continue
             self.status = "LOCKED"
             self.hash, self.temp, self.power = d.get("hashRate"), d.get("temp"), d.get("power")
+            self.err = d.get("errorPercentage")
             v = parse_diff(d.get("bestSessionDiff"))
             if v is None or v <= 0:        # ignore empty / zero / unparsable glitches
                 continue
@@ -760,6 +763,13 @@ class Radar:
                       fill=shade(0.38), font=("Consolas", 10))
         self.banner = c.create_text(cx, 40, text="*** NEW SESSION BEST ***", fill=shade(1),
                                     font=("Consolas", max(16, int(R / 14)), "bold"), state="hidden")
+        row_y = cy
+        gap = max(10, int(R / 40))
+        self.big_hash = c.create_text(cx - gap, row_y, anchor="e", text="---",
+                                      fill=shade(1), font=("Consolas", max(24, int(R / 7)), "bold"))
+        self.big_err = c.create_text(cx + gap, row_y, anchor="w", text="---",
+                                     fill=shade(0.8), justify="left",
+                                     font=("Consolas", max(12, int(R / 20)), "bold"))
 
     def hud_text(self):
         hs = f"{self.hash:.0f} GH/s" if isinstance(self.hash, (int, float)) else "---"
@@ -836,6 +846,26 @@ class Radar:
         elif self.hud_cache.get("banner"):
             c.itemconfigure(self.banner, state="hidden")
             self.hud_cache["banner"] = False
+
+        if isinstance(self.hash, (int, float)):
+            hv = f"{self.hash / 1000:.2f} TH/s" if self.hash >= 1000 else f"{self.hash:.0f} GH/s"
+        else:
+            hv = "---"
+        if isinstance(self.err, (int, float)):
+            ev = f"{self.err:.2f}%\nHASH ERROR"
+            ecol = GREEN if self.err < 0.5 else (YELLOW if self.err < 1.0 else RED)
+        else:
+            ev, ecol = "---\nHASH ERROR", GREEN
+        if self.hud_cache.get("bigh") != (hv, ev):
+            c.itemconfigure(self.big_hash, text=hv)
+            c.itemconfigure(self.big_err, text=ev, fill=shade(1, ecol))
+            self.hud_cache["bigh"] = (hv, ev)
+            b1, b2 = c.bbox(self.big_hash), c.bbox(self.big_err)
+            if b1 and b2:                      # centre the hashrate + error pair on the scope
+                dx = cx - (b1[0] + b2[2]) / 2
+                if abs(dx) > 0.5:
+                    c.move(self.big_hash, dx, 0)
+                    c.move(self.big_err, dx, 0)
 
 
 def main():

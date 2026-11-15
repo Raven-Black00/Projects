@@ -1,6 +1,6 @@
 import csv, time, os, requests
 
-IP = "192.168.1.50"          # your Gamma Hex
+IP = "192.168.2.45"          # your Gamma Hex
 URL = f"http://{IP}/api/system/info"
 FILE = "hex_log.csv"
 ASIC_MAX, VR_MAX = 70, 80    # soft limits in C
